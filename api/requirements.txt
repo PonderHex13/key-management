@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+authlib
+itsdangerous
+jinja2
+python-multipart
+psycopg[binary]
+sqlalchemy
+httpx
+psycopg
+cryptography
+python-tds

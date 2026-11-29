@@ -1,0 +1,5 @@
+.git
+.env
+test
+*.md
+LICENSE

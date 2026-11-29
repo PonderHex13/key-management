@@ -1,0 +1,112 @@
+services:
+  # Core service: PostgreSQL, Keycloak, API, and SSH Jump Host
+  core:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres && curl -f http://localhost:9000/health/ready"]
+      timeout: 45s
+      interval: 10s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - jump_host_keys:/var/lib/ssh/hostkeys
+      - ./keycloak/import:/opt/keycloak/data/import:ro,z
+      - ./keycloak/export:/opt/keycloak/data/export:z
+      - supervisor_logs:/var/log/supervisor
+    environment:
+      # PostgreSQL
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      POSTGRES_DB: postgres
+      # Keycloak
+      KC_DB_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      KC_DB_URL: jdbc:postgresql://localhost:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_HEALTH_ENABLED: 'true'
+      KC_HTTP_ENABLED: 'true'
+      KC_METRICS_ENABLED: 'true'
+      KC_HOSTNAME: http://localhost:8180
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      KM_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      # API
+      DATABASE_URL: postgresql://rivendell:${KM_PASSWORD}@localhost:5432/rivendell
+      MSSQL_HOST: mssql
+      MSSQL_PORT: "1433"
+      MSSQL_APP_DB: app_db
+      MSSQL_BROKER_LOGIN: broker_admin
+      MSSQL_BROKER_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      KEYCLOAK_ADMIN_USERNAME: admin
+      KEYCLOAK_ADMIN_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      KEYCLOAK_PUBLIC_URL: http://localhost:8180/realms/rivendell
+      KEYCLOAK_INTERNAL_URL: http://localhost:8080/realms/rivendell
+      KEYCLOAK_CLIENT_ID: keymanager-web
+      KEYCLOAK_CLIENT_SECRET: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      SESSION_SECRET: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      INTERNAL_API_TOKEN: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      # Jump Host
+      API_TOKEN: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+    ports:
+      - "5432:5432"   # PostgreSQL
+      - "8180:8080"   # Keycloak
+      - "8000:8000"   # API
+      - "2222:22"     # SSH Jump Host
+    networks:
+      - local
+
+  mssql:
+    image: "mcr.microsoft.com/mssql/server:2025-CU7-ubuntu-24.04"
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      MSSQL_PID: "Developer"
+      MSSQL_APP_DB: "app_db"
+      MSSQL_BROKER_LOGIN: "broker_admin"
+      MSSQL_BROKER_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$${MSSQL_SA_PASSWORD}" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    networks:
+      - local
+
+  mssql-init:
+    image: "mcr.microsoft.com/mssql/server:2025-CU7-ubuntu-24.04"
+    depends_on:
+      mssql:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+      MSSQL_APP_DB: "app_db"
+      MSSQL_BROKER_LOGIN: "broker_admin"
+      MSSQL_BROKER_PASSWORD: "${KM_PASSWORD:?Set KM_PASSWORD in .env}"
+    volumes:
+      - ./sql/mssql-init:/sql:ro,z
+    entrypoint:
+      - /bin/bash
+      - -lc
+      - >-
+        /opt/mssql-tools18/bin/sqlcmd -S mssql -U sa -P "$${MSSQL_SA_PASSWORD}" -C
+        -v APP_DB="$${MSSQL_APP_DB}" BROKER_LOGIN="$${MSSQL_BROKER_LOGIN}" BROKER_PASSWORD="$${MSSQL_BROKER_PASSWORD}"
+        -i /sql/01-init-mssql.sql
+    restart: "no"
+    networks:
+      - local
+
+networks:
+  local:
+    name: key-management
+    driver: bridge
+
+volumes:
+  postgres_data:
+  jump_host_keys:
+  supervisor_logs:
+  mssql_data:

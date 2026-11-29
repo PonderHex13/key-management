@@ -1,0 +1,24 @@
+Port 22
+ListenAddress 0.0.0.0
+
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+pubkeyauthentication yes
+PermitUserEnvironment yes
+PermitTTY no
+AllowTcpForwarding local
+X11Forwarding no
+PermitOpen mssql:1433
+
+AllowUsers jump
+
+ForceCommand /usr/local/bin/start-db-session
+
+AuthorizedKeysFile none
+AuthorizedKeysCommand /usr/local/bin/get-authorized-keys %u %f
+AuthorizedKeysCommandUser root

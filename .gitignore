@@ -1,0 +1,21 @@
+# Local environment files
+.env
+.env.*
+
+# Editor and OS noise
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Runtime logs
+*.log
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Keep the example env file
+!.env.example
+
+# Keycloak realm exports (runtime output)
+keycloak/export/
